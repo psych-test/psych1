@@ -1,0 +1,101 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>심층 심리 분석 전문가 시스템 (관리자용)</title>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <style>
+        :root { --primary: #3730a3; --bg: #f8fafc; --white: #ffffff; --border: #e2e8f0; }
+        * { box-sizing: border-box; margin: 0; padding: 0; font-family: -apple-system, 'Apple SD Gothic Neo', sans-serif; }
+        body { background: var(--bg); color: #1e293b; line-height: 1.7; }
+        .wrapper { display: flex; flex-direction: column; min-height: 100vh; }
+        .sidebar { width: 100%; background: var(--white); border-bottom: 1px solid var(--border); padding: 20px; }
+        .main-content { flex: 1; padding: 20px; }
+        @media (min-width: 1024px) {
+            .wrapper { flex-direction: row; }
+            .sidebar { width: 380px; height: 100vh; position: sticky; top: 0; overflow-y: auto; border-right: 1px solid var(--border); }
+            .main-content { padding: 40px; }
+        }
+        .card { background: var(--white); padding: 25px; border-radius: 16px; box-shadow: 0 4px 12px rgba(0,0,0,0.05); margin-bottom: 25px; border: 1px solid #f1f5f9; }
+        .btn { width: 100%; padding: 14px; background: var(--primary); color: white; border: none; border-radius: 10px; font-weight: 600; cursor: pointer; font-size: 16px; margin-top: 10px; }
+        .user-item { padding: 15px; border: 1.5px solid var(--border); border-radius: 12px; margin-bottom: 10px; background: #fff; cursor: pointer; }
+        .user-item.active { border-color: var(--primary); background: #f5f3ff; }
+        .chart-container { position: relative; height: 350px; width: 100%; margin: 20px 0; }
+        
+        .analysis-item { margin-bottom: 20px; padding: 20px; border-radius: 12px; background: #fff; border: 1px solid #eee; border-left-width: 6px; }
+        .v-high { border-left-color: #1e3a8a; background: #f0f7ff; } 
+        .high { border-left-color: #4338ca; background: #f5f3ff; }
+        .mid { border-left-color: #3b82f6; background: #f0f9ff; }
+        .low { border-left-color: #64748b; background: #f8fafc; }
+        .v-low { border-left-color: #94a3b8; background: #fdfdfd; }
+
+        .score-badge { font-size: 0.8em; padding: 4px 12px; border-radius: 20px; color: white; font-weight: bold; float: right; }
+        .v-high .score-badge { background: #1e3a8a; } .high .score-badge { background: #4338ca; }
+        .mid .score-badge { background: #3b82f6; } .low .score-badge { background: #64748b; }
+        .v-low .score-badge { background: #94a3b8; }
+
+        .description { font-size: 0.95em; color: #334155; white-space: pre-line; margin-top: 10px; }
+        .lp-summary-box { background: #eff6ff; padding: 25px; border-radius: 15px; border: 1px solid #bfdbfe; margin-bottom: 30px; }
+        .training-tip { margin-top: 15px; padding: 15px; background: #ffffff; border-radius: 10px; border-left: 4px solid #10b981; font-size: 0.92em; box-shadow: 0 2px 4px rgba(0,0,0,0.02); }
+    </style>
+</head>
+<body>
+
+<div class="wrapper">
+    <div class="sidebar">
+        <h2 style="margin-bottom:20px; color:var(--primary);">전문가용 심리 관리자</h2>
+        <input type="text" id="inputCode" style="width:100%; padding:12px; border:1.5px solid var(--border); border-radius:10px; margin-bottom:10px;" placeholder="데이터 코드를 입력하세요">
+        <button class="btn" onclick="decodeAndAdd()">리포트 정밀 분석</button>
+        <div id="userList" style="margin-top:25px;"></div>
+    </div>
+
+    <div class="main-content" id="detailView" style="display:none;">
+        <div class="card">
+            <h2 id="viewName">심층 심리 리포트</h2>
+            <p id="viewInfo" style="color:#64748b; font-size:0.9em;"></p>
+            <div class="chart-container"><canvas id="resultChart"></canvas></div>
+        </div>
+
+        <div id="analysisContainer"></div>
+
+        <div class="card">
+            <h3>종합 관리 제언</h3>
+            <textarea id="adminMemo" style="width:100%; height:150px; padding:15px; border-radius:12px; border:1.5px solid var(--border); margin:15px 0; font-size:16px;" placeholder="내담자의 변화 양상과 향후 상담 목표를 기록하세요"></textarea>
+            <button class="btn" onclick="saveMemo()">리포트 영구 저장</button>
+        </div>
+    </div>
+</div>
+
+<script>
+    let db = JSON.parse(localStorage.getItem('Psych_Expert_DB_V6')) || [];
+    let activeIdx = null;
+    let myChart = null;
+
+    const expertData = {
+        EGO: {
+            CP: { name: "통제적 부모 자아 (CP)", ranges: [
+                { min: 45, label: "매우 높음", text: "지나치게 엄격한 가치관을 가지고 있으며 완벽주의적 성향이 지배적입니다. 자신뿐만 아니라 타인에게도 높은 기준을 강요하여 위압감을 줄 수 있으며, 이는 대인관계의 갈등과 높은 내부 스트레스의 원인이 됩니다. '반드시 ~해야만 한다'는 당위적 사고를 완화하는 훈련이 필요합니다." },
+                { min: 35, label: "높음", text: "도덕성과 책임감이 강하고 질서를 중시합니다. 리더십이 있으나 때로 독단적이라는 평가를 받을 수 있으므로 타인의 의견을 경청하는 태도가 요구됩니다." },
+                { min: 25, label: "보통", text: "상식적인 선에서 질서를 준수하며 필요할 때 적절한 비판을 할 수 있는 균형 잡힌 상태입니다." },
+                { min: 0, label: "낮음", text: "규율이나 책임에 무관심해 보일 수 있으며 타인의 잘못에 대해 방관하거나 우유부단한 태도를 보일 수 있습니다." }]
+            },
+            NP: { name: "양육적 부모 자아 (NP)", ranges: [
+                { min: 45, label: "매우 높음", text: "헌신적이고 희생적이지만, 타인의 자립심을 저해하는 '과잉보호'의 위험이 큽니다. 상대방이 스스로 해결할 기회를 빼앗고 있지는 않은지 점검이 필요합니다." },
+                { min: 35, label: "높음", text: "공감 능력이 탁월하며 수용적인 태도로 주변 사람들에게 정서적 안정감을 제공합니다." },
+                { min: 25, label: "보통", text: "타인을 적절히 배려하면서도 개인의 경계를 유지할 줄 아는 건강한 조력자의 모습입니다." },
+                { min: 0, label: "낮음", text: "타인에게 냉담하거나 사무적인 태도를 보이며 정서적 유대감 형성에 어려움을 겪을 수 있습니다." }]
+            },
+            A: { name: "어른 자아 (A)", ranges: [
+                { min: 45, label: "매우 높음", text: "극도로 이성적이며 감정을 배제한 판단을 내립니다. 인간미가 부족하다는 평가를 받을 수 있으며, 모든 것을 데이터와 논리로만 해결하려 합니다." },
+                { min: 35, label: "높음", text: "현실 판단력이 우수하고 효율적으로 문제를 해결합니다. 감정에 휘둘리지 않는 철저한 계획성을 보입니다." },
+                { min: 25, label: "보통", text: "현실적이고 합리적이며, 일상적인 과업을 지혜롭게 수행합니다." },
+                { min: 0, label: "낮음", text: "충동에 좌우되기 쉽고 현실 판단력이 부족하여 계획성 없는 생활을 할 가능성이 높습니다." }]
+            },
+            FC: { name: "자유로운 어린이 자아 (FC)", ranges: [
+                { min: 45, label: "매우 높음", text: "매우 본능적이고 자기중심적인 돌발 행동을 할 수 있습니다. 즐거움을 추구하는 에너지는 높으나 주변 상황을 고려하지 않아 마찰이 생길 수 있습니다." },
+                { min: 35, label: "높음", text: "창의적이고 낙천적이며 유머 감각이 뛰어납니다. 삶의 활력을 주도적으로 찾아냅니다." },
+                { min: 25, label: "보통", text: "자발적이고 솔직한 감정 표현이 가능하며 적절한 생동감을 유지합니다." },
+                { min: 0, label: "낮음", text: "감정을 억제하고 위축되어 있으며 즐거움을 느끼는 능력이 저하되어 우울감을 느끼기 쉽습니다." }]
+            },
+            AC: { name: "순응하는 어린이 자아 (AC)", ranges:
